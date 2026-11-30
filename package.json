@@ -23,6 +23,8 @@
     }
   },
   "scripts": {
+    "prepare": "node scripts/install-git-hooks.mjs",
+    "verify": "bun scripts/pre-push.mjs --all",
     "dev": "bun run --no-orphans --filter '*' dev",
     "dev:backend": "bun run --no-orphans --cwd packages/backend dev",
     "build": "bun run build:contracts && bun run build:publishing && bun run --cwd packages/backend build",
