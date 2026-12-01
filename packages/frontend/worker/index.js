@@ -79,7 +79,8 @@ const SITE_TITLE = 'Vibbr: events and tickets near you';
 const SITE_DESCRIPTION =
   'Discover concerts, nights out, talks and community events, get your tickets in a couple of taps and organize your own. Free and paid events, resale and door scanning, all in one app.';
 const SITE_IMAGE = `${SITE}/og-image.jpg`;
-const IMAGE_ALT = 'Six friends gathered around a golden ticket with a star';
+const IMAGE_ALT =
+  'People walk through a giant golden ticket with a star-shaped opening at a festival.';
 
 const SITE_JSON_LD = [
   {
