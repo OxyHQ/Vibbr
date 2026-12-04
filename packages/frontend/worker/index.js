@@ -1,18 +1,21 @@
 /**
- * Vibbr web Worker -- serves the Expo static export with proper MIME types.
+ * Vibbr web Worker -- serves the Expo web export: real pages, real files, real 404s.
  *
  * It is the Worker entrypoint (`main` in wrangler.toml), never `public/_worker.js`:
  * that is Pages Advanced Mode, which nothing but Pages loads, and under
  * `public/` it would also be uploaded as a public asset.
  *
- * The asset pipeline (`env.ASSETS.fetch`) answers ANY miss with index.html,
- * because wrangler.toml sets `not_found_handling = "single-page-application"`
- * (that is what makes a dynamic route such as /post/<id> load). A browser that
- * asked for a stale hashed `.js` and was handed `text/html` rejects it, so this
- * returns a real 404 for asset extensions instead.
+ * The export is one `index.html`, and the asset server answers a miss with a 404
+ * (`not_found_handling = "none"`). What a miss means is decided here: an address
+ * the app has a screen for (`app-routes.generated.json`) is the shell with a 200,
+ * anything else is a 404, and a missing file is never answered with HTML.
  *
- * Response headers are owned by public/_headers in the asset pipeline.
+ * Response headers of the asset files are owned by public/_headers.
  */
+
+import patterns from './app-routes.generated.json';
+import { escapeXml, renderDocument } from './document.js';
+import { HOME_UPDATED, HOME_URL, SITE } from './pages.js';
 
 const STATIC_EXTENSIONS = new Set([
   '.css',
@@ -49,10 +52,6 @@ function getExtension(pathname) {
   return lastDot === -1 ? '' : pathname.slice(lastDot).toLowerCase();
 }
 
-const SITE = 'https://vibbr.co';
-const API = 'https://api.vibbr.co/v1';
-const EVENT_PATH = /^\/e\/([A-Za-z0-9_-]+)\/?$/;
-const STATIC_PAGES = ['/', '/search'];
 const API_ORIGIN = 'https://api.vibbr.co';
 /** What remote servers ask vibbr.co for: discovery, actors, the inbox and event objects (ADR 0002). */
 const FEDERATION_PATH = /^\/(\.well-known\/(webfinger|host-meta(\.json)?)|ap\/)/;
@@ -75,56 +74,34 @@ function proxyToApi(request, url) {
   );
 }
 
-const SITE_TITLE = 'Vibbr: events and tickets near you';
-const SITE_DESCRIPTION =
-  'Discover concerts, nights out, talks and community events, get your tickets in a couple of taps and organize your own. Free and paid events, resale and door scanning, all in one app.';
-const SITE_IMAGE = `${SITE}/og-image.jpg?v=f0fc7092ea`;
-const IMAGE_ALT =
-  'People walk through a giant golden ticket with a star-shaped opening at a festival.';
+const API = `${API_ORIGIN}/v1`;
+const EVENT_PATH = /^\/e\/([^/]+)\/?$/;
+const EVENT_ID = /^evt_[0-9a-f]{24}$/;
 
-const SITE_JSON_LD = [
-  {
-    '@context': 'https://schema.org',
-    '@type': 'WebSite',
-    name: 'Vibbr',
-    url: SITE,
-    description: SITE_DESCRIPTION,
-    inLanguage: ['en', 'es'],
-    potentialAction: {
-      '@type': 'SearchAction',
-      target: `${SITE}/search?q={search_term_string}`,
-      'query-input': 'required name=search_term_string',
-    },
-  },
-  {
-    '@context': 'https://schema.org',
-    '@type': 'Organization',
-    name: 'Vibbr',
-    url: SITE,
-    logo: `${SITE}/icon-512.png`,
-  },
-];
+/** Expo Router's own matchers for `app/` (`scripts/generate-app-routes.js`). */
+const APP_ROUTES = patterns.map((pattern) => new RegExp(pattern));
+const isAppRoute = (pathname) => APP_ROUTES.some((route) => route.test(pathname));
 
-const escapeXml = (s) =>
-  s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-const escapeAttr = (s) => escapeXml(String(s));
-/** JSON for a <script>: `<` can never close the tag early. */
-const jsonForScript = (value) => JSON.stringify(value).replace(/</g, '\\u003c');
-
-/** A public read of the API; null when it fails, so SEO never takes the page down with it. */
+/**
+ * A public read of the API. `status` is 0 when it did not answer, so SEO never takes the page
+ * down with it.
+ */
 async function readApi(path) {
   try {
-    const res = await fetch(`${API}${path}`, { cf: { cacheTtl: 300, cacheEverything: true } });
-    return res.ok ? await res.json() : null;
+    const res = await fetch(`${API}${path}`, {
+      cf: { cacheEverything: true, cacheTtlByStatus: { '200-299': 300, 404: 30, '500-599': 0 } },
+    });
+    return { status: res.status, body: res.ok ? await res.json() : null };
   } catch {
-    return null;
+    return { status: 0, body: null };
   }
 }
 
+/** The home page and every listed event. `/search` has nothing to list without the app. */
 async function sitemap() {
-  const events = await readApi('/events?limit=100');
+  const events = (await readApi('/events?limit=100')).body;
   const urls = [
-    ...STATIC_PAGES.map((p) => `<url><loc>${SITE}${p === '/' ? '' : p}</loc></url>`),
+    `<url><loc>${HOME_URL}</loc><lastmod>${HOME_UPDATED}</lastmod></url>`,
     ...(events?.items ?? []).map((e) => `<url><loc>${SITE}/e/${escapeXml(e.id)}</loc></url>`),
   ];
   const body = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls.join('')}</urlset>`;
@@ -136,150 +113,73 @@ async function sitemap() {
   });
 }
 
-function eventDescription(card) {
-  const when = new Date(card.startsAt).toLocaleDateString('en', {
-    day: 'numeric',
-    month: 'long',
-    year: 'numeric',
-    timeZone: card.timeZone,
+/** What the address is, for `renderDocument`. An event nobody can see is not a page. */
+async function describe(pathname) {
+  if (pathname === '/') return { kind: 'home' };
+  if (!isAppRoute(pathname)) return { kind: 'missing' };
+  const id = EVENT_PATH.exec(pathname)?.[1];
+  if (id === undefined) return { kind: 'app' };
+  if (!EVENT_ID.test(id)) return { kind: 'missing' };
+  const { status, body } = await readApi(`/events/${id}/card`);
+  if (status === 404) return { kind: 'missing' };
+  return body ? { kind: 'event', card: body } : { kind: 'unknown-event', url: `${SITE}/e/${id}` };
+}
+
+/**
+ * The app shell as the page at this address. The 404 is still the shell, so the app draws its
+ * own not-found screen (and an organizer still sees their draft event).
+ */
+async function page(request, env) {
+  const url = new URL(request.url);
+  const shell = await env.ASSETS.fetch(new Request(new URL('/', url)));
+  if (!shell.ok) return shell;
+  const kind = await describe(url.pathname);
+  const { html, indexable } = renderDocument(await shell.text(), kind);
+  const found = kind.kind !== 'missing';
+  const headers = new Headers(shell.headers);
+  // The asset's validators describe the shell, not this page.
+  headers.delete('content-encoding');
+  headers.delete('content-length');
+  headers.delete('etag');
+  headers.set('content-type', 'text/html; charset=utf-8');
+  if (!indexable) headers.set('x-robots-tag', 'noindex, nofollow');
+  if (!found) headers.set('cache-control', 'no-store');
+  return new Response(request.method === 'HEAD' ? null : html, {
+    status: found ? 200 : 404,
+    headers,
   });
-  const where = [card.venueName, card.city].filter(Boolean).join(', ');
-  const price = card.free ? 'Free' : card.soldOut ? 'Sold out' : 'Tickets available';
-  return `${card.title} by ${card.organizerName}, ${when}${where ? ` at ${where}` : ''}. ${price} on Vibbr.`;
 }
 
-function eventJsonLd(card, description) {
-  const url = `${SITE}/e/${card.id}`;
-  return {
-    '@context': 'https://schema.org',
-    '@type': 'Event',
-    name: card.title,
-    description,
-    startDate: card.startsAt,
-    ...(card.endsAt ? { endDate: card.endsAt } : {}),
-    eventStatus:
-      card.status === 'cancelled'
-        ? 'https://schema.org/EventCancelled'
-        : 'https://schema.org/EventScheduled',
-    ...(card.venueName
-      ? { location: { '@type': 'Place', name: card.venueName, address: card.city ?? undefined } }
-      : {}),
-    ...(card.coverUrl ? { image: [card.coverUrl] } : {}),
-    organizer: { '@type': 'Organization', name: card.organizerName },
-    url,
-    ...(card.priceFrom || card.free
-      ? {
-          offers: {
-            '@type': 'Offer',
-            url,
-            price: card.free ? '0' : String(card.priceFrom.amount / 100),
-            priceCurrency: card.free ? 'USD' : card.priceFrom.currency,
-            availability: card.soldOut
-              ? 'https://schema.org/SoldOut'
-              : 'https://schema.org/InStock',
-          },
-        }
-      : {}),
-  };
-}
-
-/** Everything a crawler or a link preview reads from the head of one page. */
-function headTags({ title, description, url, image, type, jsonLd, sized }) {
-  const t = escapeAttr(title);
-  const d = escapeAttr(description);
-  const i = escapeAttr(image);
-  return [
-    `<title>${escapeXml(title)}</title>`,
-    `<meta name="description" content="${d}">`,
-    `<link rel="canonical" href="${escapeAttr(url)}">`,
-    '<meta name="robots" content="index, follow, max-image-preview:large">',
-    '<meta name="theme-color" content="#fff3d6">',
-    '<link rel="manifest" href="/manifest.json">',
-    '<link rel="apple-touch-icon" href="/apple-touch-icon.png">',
-    '<meta property="og:site_name" content="Vibbr">',
-    `<meta property="og:type" content="${type}">`,
-    `<meta property="og:url" content="${escapeAttr(url)}">`,
-    `<meta property="og:title" content="${t}">`,
-    `<meta property="og:description" content="${d}">`,
-    `<meta property="og:image" content="${i}">`,
-    ...(sized
-      ? [
-          '<meta property="og:image:width" content="1200">',
-          '<meta property="og:image:height" content="630">',
-          `<meta property="og:image:alt" content="${escapeAttr(IMAGE_ALT)}">`,
-        ]
-      : []),
-    '<meta property="og:locale" content="en_US">',
-    '<meta property="og:locale:alternate" content="es_ES">',
-    '<meta name="twitter:card" content="summary_large_image">',
-    `<meta name="twitter:title" content="${t}">`,
-    `<meta name="twitter:description" content="${d}">`,
-    `<meta name="twitter:image" content="${i}">`,
-    `<script type="application/ld+json">${jsonForScript(jsonLd)}</script>`,
-  ].join('');
-}
-
-/** The page's own head: an event's data on /e/<id>, the site's everywhere else. */
-async function withSeoHead(response, pathname) {
-  const event = EVENT_PATH.exec(pathname);
-  const card = event ? await readApi(`/events/${encodeURIComponent(event[1])}/card`) : null;
-  const tags =
-    card && card.status !== 'draft'
-      ? (() => {
-          const description = eventDescription(card);
-          return headTags({
-            title: `${card.title} · Vibbr`,
-            description,
-            url: `${SITE}/e/${card.id}`,
-            image: card.coverUrl ?? SITE_IMAGE,
-            type: 'event',
-            jsonLd: eventJsonLd(card, description),
-            sized: !card.coverUrl,
-          });
-        })()
-      : headTags({
-          title: SITE_TITLE,
-          description: SITE_DESCRIPTION,
-          url: `${SITE}${pathname === '/' ? '/' : pathname}`,
-          image: SITE_IMAGE,
-          type: 'website',
-          jsonLd: SITE_JSON_LD,
-          sized: true,
-        });
-  return new HTMLRewriter()
-    .on('title', { element: (el) => el.remove() })
-    .on('head', { element: (el) => el.append(tags, { html: true }) })
-    .transform(response);
+function missingFile() {
+  return new Response('Not Found', {
+    status: 404,
+    headers: { 'cache-control': 'no-store', 'content-type': 'text/plain; charset=utf-8' },
+  });
 }
 
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     const pathname = url.pathname;
-    const extension = getExtension(pathname);
 
     if (pathname === '/sitemap.xml') return sitemap();
     if (FEDERATION_PATH.test(pathname)) return proxyToApi(request, url);
 
-    // Try the asset pipeline first.
-    const assetResponse = await env.ASSETS.fetch(request);
-    const contentType = assetResponse.headers.get('content-type') || '';
+    const isRead = request.method === 'GET' || request.method === 'HEAD';
+    if (isRead && pathname === '/') return page(request, env);
 
-    // Detect when the platform returns an HTML fallback for a static-asset URL.
-    // If the URL has a known static extension but the response is HTML, the
-    // actual file doesn't exist (e.g., stale hashed bundle from a previous
-    // deploy). Return a clean 404 instead of HTML with the wrong MIME type.
-    if (STATIC_EXTENSIONS.has(extension) && contentType.includes('text/html')) {
-      return new Response('Not Found', { status: 404 });
+    const response = await env.ASSETS.fetch(request);
+    if (isRead && response.status === 404) {
+      // A file this deploy does not have (an old tab asking for last release's bundle) says so.
+      const isFile =
+        STATIC_EXTENSIONS.has(getExtension(pathname)) || pathname.startsWith('/.well-known/');
+      return isFile ? missingFile() : page(request, env);
     }
-
-    // Every page gets its own head so crawlers and link previews see the page, not the bare shell.
-    if (request.method === 'GET' && contentType.includes('text/html')) {
-      return withSeoHead(assetResponse, pathname);
+    if (pathname === '/llms.txt' && response.ok) {
+      const llms = new Response(response.body, response);
+      llms.headers.set('content-type', 'text/plain; charset=utf-8');
+      return llms;
     }
-
-    // For non-asset paths (SPA navigation routes), the platform's index.html
-    // fallback is correct behavior. Return the response as-is.
-    return assetResponse;
+    return response;
   },
 };

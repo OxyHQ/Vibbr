@@ -1,7 +1,33 @@
+# Signed-in screens are kept out of crawls; every page that must not be listed also says so in
+# its own response (X-Robots-Tag).
+
 User-agent: *
 Allow: /
 Disallow: /manage/
-Disallow: /tickets/
+Disallow: /organize
+Disallow: /tickets
 Disallow: /you
+
+# Model-training crawlers.
+User-agent: GPTBot
+Disallow: /
+
+User-agent: ClaudeBot
+Disallow: /
+
+User-agent: CCBot
+Disallow: /
+
+User-agent: Google-Extended
+Disallow: /
+
+User-agent: Applebot-Extended
+Disallow: /
+
+User-agent: Bytespider
+Disallow: /
+
+User-agent: meta-externalagent
+Disallow: /
 
 Sitemap: https://vibbr.co/sitemap.xml

@@ -1,0 +1,23 @@
+# Vibbr
+
+> Find what's on. Go together. Vibbr is an events and tickets app on Oxy: publish an event, sell or hand out tickets, pass a ticket to a friend or resell it at a capped price, and scan people in at the door, offline included.
+
+People sign in with Oxy. A person, an artist, a company, a venue or a community can publish events (in person, online or both) with ticket types that are free or paid at the door. Public events can be browsed without an account. The app is available in English and Spanish.
+
+## What Vibbr is
+
+- A place to discover events and get tickets for them
+- A tool for organizers to publish events, set ticket types and quotas, and scan tickets at the door
+- Ticket transfer between people, and resale at a price no higher than the ticket's resale limit
+
+## What Vibbr is not
+
+- Not an online payment service: online payment is not available yet, and Vibbr does not move the money for a resale
+- Not a social network: Mention can share a Vibbr event in a post, and the event data stays in Vibbr
+- Not a separate account system: sign-in, accounts and organizations are Oxy's
+
+## Links
+
+- [Vibbr](https://vibbr.co/): the web app
+- [Sitemap](https://vibbr.co/sitemap.xml): the indexable pages, including public events
+- [Source and documentation](https://github.com/OxyHQ/Vibbr): code and design decisions
