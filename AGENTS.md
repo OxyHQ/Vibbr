@@ -45,6 +45,8 @@ skip, which is not a pass. Verify the server is yours before pointing tests at i
 - Online payment is Peable's (ADR 0001 §3). Vibbr never holds a provider credential or object.
 - First-party never asks people for permissions: Vibbr acts for a person with `actingFor` on what oxy's
   first-party registry declares (oxy ADR 0066). Authority over an organization is read live from Oxy.
+- The web Worker 404s any address without a screen: after adding or removing one under `app/`, run
+  `bun run --cwd packages/frontend generate:routes`. The home page's crawlable copy is `worker/pages.js`.
 - Biome formats and lints. In tests use `must(x)` (`src/testing/must.ts`), not `x!`.
 - Every migration carries `-- oxy:deploy-phase=pre|post`; apply only with `bun run db:migrate`.
 
