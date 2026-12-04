@@ -32,7 +32,7 @@
   },
   "dependencies": {
     "@expo/vector-icons": "^15.1.1",
-    "@oxy.so/app-preset": "6.7.3",
+    "@oxy.so/app-preset": "6.9.1",
     "@oxy.so/bloom": "catalog:",
     "@oxy.so/contracts": "catalog:",
     "@oxy.so/core": "catalog:",
@@ -101,7 +101,7 @@
   },
   "devDependencies": {
     "@expo/router-server": "~58.0.21",
-    "@oxy.so/ship": "2.0.0",
+    "@oxy.so/ship": "2.0.1",
     "@react-native/jest-preset": "0.88.1",
     "@react-native/metro-config": "0.88.1",
     "@tailwindcss/postcss": "4.3.4",
