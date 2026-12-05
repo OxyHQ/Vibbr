@@ -119,6 +119,16 @@ function headTags({ title, description, url, image, type, jsonLd, sized }) {
 }
 
 /**
+ * CSS injected into `<head>` so a JS-enabled browser never shows the prerendered SEO markup.
+ * A `<noscript>` block keeps it visible for crawlers that don't run JS.
+ * Same selector as the `#static-page` root used by `staticPage`.
+ */
+const SEO_PRERENDER_HIDE =
+  '<style id="seo-prerender-hide">#static-page{display:none!important}' +
+  '@media(prefers-color-scheme:dark){#static-page{display:none!important}}</style>' +
+  '<noscript><style>#static-page{display:flex!important}</style></noscript>';
+
+/**
  * Words readable before (and without) the app. It sits inside `#root`, so React replaces it
  * when it mounts. The export's reset stops the body scrolling, so this scrolls itself.
  */
@@ -157,7 +167,7 @@ function pageParts(page) {
   if (page.kind === 'home') {
     return {
       title: SITE_TITLE,
-      head: headTags({
+      head: `${headTags({
         title: SITE_TITLE,
         description: SITE_DESCRIPTION,
         url: HOME_URL,
@@ -165,7 +175,7 @@ function pageParts(page) {
         type: 'website',
         jsonLd: SITE_JSON_LD,
         sized: true,
-      }),
+      })}${SEO_PRERENDER_HIDE}`,
       body: homeBody(),
       indexable: true,
     };
@@ -176,7 +186,7 @@ function pageParts(page) {
     const description = eventDescription(card);
     return {
       title,
-      head: headTags({
+      head: `${headTags({
         title,
         description,
         url: `${SITE}/e/${card.id}`,
@@ -184,7 +194,7 @@ function pageParts(page) {
         type: 'event',
         jsonLd: eventJsonLd(card, description),
         sized: !card.coverUrl,
-      }),
+      })}${SEO_PRERENDER_HIDE}`,
       body: staticPage(`<h1>${escapeXml(card.title)}</h1><p>${escapeXml(description)}</p>`),
       indexable: true,
     };
