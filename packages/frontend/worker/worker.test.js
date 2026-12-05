@@ -134,6 +134,16 @@ it('serves the home page with its words, one h1 and its head', async () => {
     ['Organization', HOME_URL],
     ['WebSite', HOME_URL],
   ]);
+  // Prerender hide: style must be in <head>, before <body>, JS-enabled browsers never see it.
+  const headIdx = html.indexOf('</head>');
+  const bodyIdx = html.indexOf('<body');
+  const styleIdx = html.indexOf('id="seo-prerender-hide"');
+  expect(styleIdx).toBeGreaterThan(-1);
+  expect(styleIdx).toBeLessThan(headIdx);
+  expect(headIdx).toBeLessThan(bodyIdx);
+  // noscript fallback present
+  expect(html).toContain('<noscript>');
+  expect(html).toContain('#static-page{display:flex!important}');
 });
 
 it('serves a public event as its own page', async () => {
@@ -145,6 +155,9 @@ it('serves a public event as its own page', async () => {
   expect(html).toContain('<h1>Night $&amp; &lt;Market&gt;</h1>');
   expect(html).toContain(`<link rel="canonical" href="https://vibbr.co/e/${EVENT}">`);
   expect(jsonLd(html)['@type']).toBe('Event');
+  // Same prerender-hide style for event pages
+  expect(html).toContain('id="seo-prerender-hide"');
+  expect(html.indexOf('id="seo-prerender-hide"')).toBeLessThan(html.indexOf('</head>'));
 });
 
 it('keeps an event address up when the API does not answer', async () => {
