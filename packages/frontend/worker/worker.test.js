@@ -186,4 +186,5 @@ it('serves the crawler files as text', async () => {
   const robots = await (await get('/robots.txt')).text();
   expect(robots).toContain('Sitemap: https://vibbr.co/sitemap.xml');
   expect(robots).toContain('User-agent: GPTBot\nDisallow: /\n');
+  expect(robots).toContain('User-agent: Google-Extended\nAllow: /\n');
 });
