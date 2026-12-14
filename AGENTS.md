@@ -9,14 +9,20 @@ Domain `vibbr.co`; API `api.vibbr.co`.
 Run from the repo root with Bun (the version pinned in `packageManager`; the global one may differ,
 use `npx bun@<version>` when it does).
 
+| Command             | Does                                                                    |
+| ------------------- | ----------------------------------------------------------------------- |
+| `bun run lint`      | Read-only style and lint checks.                                        |
+| `bun run format`    | Writes formatting.                                                      |
+| `bun run typecheck` | Type checks.                                                            |
+| `bun run test`      | Tests.                                                                  |
+| `bun run check`     | What CI runs: lint, typecheck and test together, never modifying files. |
+
 ```bash
 bun install                 # postinstall builds contracts and the SDK
 bun run dev:backend         # Express 5 on :3000 (set DATABASE_URL, see below)
 bun run dev:frontend        # Expo (web with `w`)
 bun run build               # contracts + sdk + backend
-bun run test                # contracts, sdk, backend, frontend
-bun run lint                # Biome + tsc per package; lint:fix to apply
-bun run check               # workspace gates + build + typecheck
+bun run check:workspace     # doctor, lockfile, license and Bun pin validators (first in check)
 ```
 
 Backend tests need a Postgres server: `docker compose -f docker-compose.postgres.yml up -d postgres`,

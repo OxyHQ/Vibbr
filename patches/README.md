@@ -111,6 +111,7 @@ FlashList's sticky math already accounts for the offset
 sticks exactly at the header's bottom edge.
 
 Measured on a Pixel 8a release build:
+
 - Before: the list content started at y=268 (the 121 px status bar plus the
   147 px bar), under an opaque band.
 - After: the banner starts at y=0 behind the status bar, and the header is
