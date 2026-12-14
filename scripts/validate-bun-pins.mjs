@@ -1,21 +1,21 @@
 #!/usr/bin/env bun
 
 /**
- * Every bun this repository runs must be the bun `packageManager` pins.
+ * Every bun this repository runs must follow the bun `packageManager` pins.
  *
  * `packageManager` names the bun that wrote bun.lock, and doctor refuses any
- * other running bun. But three other places name a bun too, and each is a
- * literal nothing compared with it:
+ * other running bun. Two other places name a bun too:
  *
+ *  - every `setup-bun` step in a workflow. It must read the pin itself with
+ *    `bun-version-file: package.json` (oxy docs/engineering/standards.md), so a
+ *    literal `bun-version`, or a `BUN_VERSION` env it reads, is a second copy
+ *    that a bump can miss, and fails even when it matches today;
  *  - every `FROM oven/bun:<tag>` stage in a tracked Dockerfile, which is the bun
  *    that runs `bun install --frozen-lockfile` in the image build AND the bun
- *    the backend and MCP containers execute on in production;
- *  - each workflow's `BUN_VERSION` env, which every `setup-bun` step reads;
- *  - any `setup-bun` step that names its own `bun-version`.
- *
- * A bump that misses one of them builds the image, or runs CI, on a bun nobody
- * tested against this lockfile. The frozen install then fails in the image
- * build, or worse, passes on a different resolver.
+ *    the backend executes on in production. An image keeps its own exact pin,
+ *    because moving it is a deploy change (standards.md), so its patch may lag
+ *    the manifest; it must still name an exact version of the same minor, so
+ *    the image never resolves this lockfile with a different line of bun.
  *
  * A `setup-bun` step with no version at all installs whatever is newest, so it
  * fails too. So does a tree in which no oven/bun stage or setup-bun step is
@@ -39,6 +39,7 @@ if (!pinned) {
   );
   process.exit(1);
 }
+const pinnedMinor = pinned.split('.').slice(0, 2).join('.');
 
 const listing = Bun.spawnSync({ cmd: ['git', 'ls-files', '-z'], cwd: repositoryRoot });
 if (listing.exitCode !== 0) {
@@ -62,10 +63,11 @@ for (const path of dockerfiles) {
     if (!match) return;
     bunStages += 1;
     const tag = match[1] ?? 'latest';
-    if (tag.split('-')[0] !== pinned) {
+    const version = /^(\d+)\.(\d+)\.\d+$/.exec(tag.split('-')[0]);
+    if (!version || `${version[1]}.${version[2]}` !== pinnedMinor) {
       failures.push(
         `${path}:${index + 1} uses oven/bun:${tag}, but package.json pins bun@${pinned}. ` +
-          'The image must run the bun that wrote bun.lock and that CI tests with.',
+          `The image must run an exact bun ${pinnedMinor}.x, the line that wrote bun.lock and that CI tests with.`,
       );
     }
   });
@@ -78,13 +80,12 @@ if (bunStages === 0) {
 
 // --- Workflows --------------------------------------------------------------
 const workflows = tracked.filter((path) => /^\.github\/workflows\/[^/]+\.ya?ml$/i.test(path));
-const ENV_REFERENCE = /^\$\{\{\s*env\.BUN_VERSION\s*\}\}$/;
 let setupSteps = 0;
 
 function checkEnv(env, where) {
-  if (env && Object.hasOwn(env, 'BUN_VERSION') && String(env.BUN_VERSION) !== pinned) {
+  if (env && Object.hasOwn(env, 'BUN_VERSION')) {
     failures.push(
-      `${where} sets BUN_VERSION '${env.BUN_VERSION}', but package.json pins bun@${pinned}.`,
+      `${where} sets BUN_VERSION '${env.BUN_VERSION}'; setup-bun reads package.json (bun-version-file), so a second copy can only drift.`,
     );
   }
 }
@@ -101,29 +102,24 @@ for (const path of workflows) {
   checkEnv(workflow.env, path);
   for (const [jobName, job] of Object.entries(workflow.jobs ?? {})) {
     checkEnv(job?.env, `${path} job ${jobName}`);
-    const resolvedEnv = { ...(workflow.env ?? {}), ...(job?.env ?? {}) };
     for (const [index, step] of (job?.steps ?? []).entries()) {
       if (typeof step?.uses !== 'string' || !step.uses.startsWith('oven-sh/setup-bun@')) continue;
       setupSteps += 1;
       const where = `${path} job ${jobName} step ${index + 1} (setup-bun)`;
       const withs = step.with ?? {};
-      const version =
-        withs['bun-version'] == null ? undefined : String(withs['bun-version']).trim();
       const versionFile = withs['bun-version-file'];
-      if (version === undefined) {
-        if (versionFile !== 'package.json') {
-          failures.push(
-            `${where} names no bun-version and does not read package.json, so it installs whatever bun is newest.`,
-          );
-        }
-      } else if (ENV_REFERENCE.test(version)) {
-        if (!Object.hasOwn(resolvedEnv, 'BUN_VERSION')) {
-          failures.push(
-            `${where} reads env.BUN_VERSION, which neither the workflow nor the job sets.`,
-          );
-        }
-      } else if (version !== pinned) {
-        failures.push(`${where} installs bun '${version}', but package.json pins bun@${pinned}.`);
+      if (withs['bun-version'] != null) {
+        failures.push(
+          `${where} installs bun '${String(withs['bun-version']).trim()}'; read the pin with \`bun-version-file: package.json\` instead.`,
+        );
+      } else if (versionFile === undefined) {
+        failures.push(
+          `${where} names no bun-version and does not read package.json, so it installs whatever bun is newest.`,
+        );
+      } else if (versionFile !== 'package.json') {
+        failures.push(
+          `${where} reads bun-version-file '${versionFile}'; the pin is package.json's packageManager.`,
+        );
       }
     }
   }
@@ -141,6 +137,6 @@ if (failures.length > 0) {
 }
 
 console.log(
-  `Every bun is bun@${pinned}: ${bunStages} oven/bun stage(s) across ${dockerfiles.length} Dockerfile(s) ` +
+  `Every bun follows bun@${pinned}: ${bunStages} oven/bun ${pinnedMinor}.x stage(s) across ${dockerfiles.length} Dockerfile(s) ` +
     `and ${setupSteps} setup-bun step(s) across ${workflows.length} workflow(s).`,
 );

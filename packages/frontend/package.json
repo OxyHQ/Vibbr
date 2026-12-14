@@ -15,7 +15,6 @@
     "generate:routes": "node scripts/generate-app-routes.js",
     "test": "node ../../node_modules/jest/bin/jest.js --watchAll=false --runInBand",
     "typecheck": "tsc --noEmit",
-    "lint": "tsc --noEmit",
     "clean": "rm -rf dist .expo"
   },
   "jest": {
