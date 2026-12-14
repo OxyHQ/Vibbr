@@ -55,9 +55,30 @@ async function runAgainst(files) {
 const cases = [
   { name: 'a tree pinned everywhere passes', files: base(), pass: true },
   {
-    name: 'an image a patch behind the manifest stays legal (moving it is a deploy change)',
-    files: { ...base(), 'packages/backend/Dockerfile': dockerfile('oven/bun:1.4.4-alpine') },
+    name: 'images a patch behind the manifest pass with a warning (moving them is a deploy change)',
+    files: {
+      ...base(),
+      'packages/backend/Dockerfile': dockerfile('oven/bun:1.4.4-alpine', 'oven/bun:1.4.4-alpine'),
+      'packages/mcp/Dockerfile': dockerfile('oven/bun:1.4.4-slim', 'oven/bun:1.4.4-slim'),
+    },
     pass: true,
+    expect: '::warning::packages/backend/Dockerfile:2 uses oven/bun:1.4.4-alpine, a patch behind',
+  },
+  {
+    name: 'an image newer than the manifest fails',
+    files: {
+      ...base(),
+      'packages/backend/Dockerfile': dockerfile('oven/bun:1.4.6-alpine', 'oven/bun:1.4.6-alpine'),
+      'packages/mcp/Dockerfile': dockerfile('oven/bun:1.4.6-slim', 'oven/bun:1.4.6-slim'),
+    },
+    pass: false,
+    expect: 'packages/backend/Dockerfile:2 uses oven/bun:1.4.6-alpine',
+  },
+  {
+    name: 'stages that disagree with each other fail, even inside the patch window',
+    files: { ...base(), 'packages/backend/Dockerfile': dockerfile('oven/bun:1.4.4-alpine') },
+    pass: false,
+    expect: 'the oven/bun stages disagree',
   },
   {
     name: 'a runtime stage on another minor fails',
@@ -183,8 +204,8 @@ for (const testCase of cases) {
   let problem = null;
   if (passed !== testCase.pass) {
     problem = `expected ${testCase.pass ? 'pass' : 'failure'}, got exit ${code}`;
-  } else if (!testCase.pass && !output.includes(testCase.expect)) {
-    problem = `failed, but never said ${JSON.stringify(testCase.expect)}`;
+  } else if (testCase.expect && !output.includes(testCase.expect)) {
+    problem = `${passed ? 'passed' : 'failed'}, but never said ${JSON.stringify(testCase.expect)}`;
   }
   if (problem) {
     failed += 1;
