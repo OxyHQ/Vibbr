@@ -1,0 +1,5 @@
+# Commits git blame skips: git config blame.ignoreRevsFile .git-blame-ignore-revs
+# (GitHub's blame view reads this file on its own).
+
+# Biome 2.6.11: the format pass (squashed into #33 with the standard developer commands)
+d62726f2943ab6d1f657861e94ed2869761a27b0
