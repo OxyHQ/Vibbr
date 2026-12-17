@@ -10,14 +10,14 @@
       "packages/*"
     ],
     "catalog": {
-      "@oxy.so/contracts": "7.5.0",
-      "@oxy.so/core": "7.55.0",
+      "@oxy.so/contracts": "7.22.0",
+      "@oxy.so/core": "7.84.0",
       "@types/bun": "1.4.4",
       "@types/node": "^26.6.6",
       "typescript": "~6.0.3",
       "zod": "^4.6.7",
-      "@oxy.so/bloom": "22.1.7",
-      "@oxy.so/services": "14.24.0",
+      "@oxy.so/bloom": "24.5.0",
+      "@oxy.so/services": "17.0.0",
       "@oxy.so/utils": "^1.5.2",
       "@oxy.so/protocol": "1.11.1"
     }
