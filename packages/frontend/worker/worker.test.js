@@ -6,7 +6,8 @@ import path from 'node:path';
 import { appRoutePatterns } from '../scripts/generate-app-routes';
 import patterns from './app-routes.generated.json';
 import worker from './index';
-import { HOME, HOME_URL, SITE_DESCRIPTION } from './pages';
+import { ECOSYSTEM_LINKS as APP_LINKS } from '../lib/config';
+import { ECOSYSTEM_LINKS, HOME, HOME_URL, SITE_DESCRIPTION } from './pages';
 
 const SHELL =
   '<!doctype html><html lang="en"><head><title>Vibbr</title></head><body><div id="root"></div></body></html>';
@@ -27,6 +28,8 @@ const CARD = {
   soldOut: false,
 };
 
+const publicLocale = (name) =>
+  readFileSync(path.join(__dirname, '../locales', `${name}.json`), 'utf8');
 const publicFile = (name) => readFileSync(path.join(__dirname, '../public', name), 'utf8');
 
 /** The asset server with `not_found_handling = "none"`: the files it has, else a 404. */
@@ -144,6 +147,33 @@ it('serves the home page with its words, one h1 and its head', async () => {
   // noscript fallback present
   expect(html).toContain('<noscript>');
   expect(html).toContain('#static-page{display:flex!important}');
+});
+
+const anchors = (html) => [...html.matchAll(/<a\b[^>]*>.*?<\/a>/g)].map((match) => match[0]);
+
+it('links Mention and Oxy from the served home page with plain, followable anchors', async () => {
+  const html = await (await get('/')).text();
+  const found = anchors(html);
+  expect(found).toContain('<a href="https://mention.org/">Mention</a>');
+  expect(found).toContain('<a href="https://oxy.so/">Built by Oxy</a>');
+  // One link to Oxy, not two; and nothing in the anchors asks crawlers not to follow.
+  expect(found.filter((a) => a.includes('href="https://oxy.so/'))).toHaveLength(1);
+  expect(found.join('')).not.toMatch(/nofollow|rel=/);
+  expect(html).not.toMatch(/<a\b[^>]*rel="[^"]*nofollow/);
+});
+
+it('keeps the served footer and the app footer pointing at the same two addresses', () => {
+  expect(ECOSYSTEM_LINKS.map((link) => link.href)).toEqual([APP_LINKS.mention, APP_LINKS.oxy]);
+});
+
+it('gives Built by Oxy a label in every language the app supports', () => {
+  for (const locale of ['en', 'es']) {
+    const { footer } = JSON.parse(publicLocale(locale));
+    for (const key of ['ecosystem', 'mention', 'builtByOxy']) expect(footer[key]).toBeTruthy();
+  }
+  expect(JSON.parse(publicLocale('es')).footer.builtByOxy).not.toBe(
+    JSON.parse(publicLocale('en')).footer.builtByOxy,
+  );
 });
 
 it('serves a public event as its own page', async () => {

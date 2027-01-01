@@ -8,6 +8,7 @@ import { useTranslation } from 'react-i18next';
 import { Platform } from 'react-native';
 import { vibbrDestinations } from '@/components/navigation/destinations';
 import { useVibbrSidebar } from '@/components/navigation/useVibbrSidebar';
+import { EcosystemFooter } from '@/components/EcosystemFooter';
 import { RightBar } from '@/components/RightBar';
 import { hidesBottomBar } from '@/components/shell/bottomBarRoutes';
 
@@ -38,7 +39,10 @@ function Shell() {
   // uses Expo Router's predictive-back-aware stack: the standard Stack cannot consume
   // Android's predictive callback and lets the Activity close.
   const centerContent = IS_WEB ? (
-    <Slot />
+    <>
+      <Slot />
+      <EcosystemFooter />
+    </>
   ) : (
     <ExperimentalStack screenOptions={{ headerShown: false }} screenLayout={stackSceneLayout}>
       {/* The five root tabs are ONE stack screen; everything else is pushed over them, which
