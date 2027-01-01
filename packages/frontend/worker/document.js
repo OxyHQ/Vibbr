@@ -3,7 +3,7 @@
  * so what differs per address (its head, whether it may be listed, and the words readable
  * without the app) is written into that shell here, per request.
  */
-import { HOME, HOME_URL, SITE, SITE_DESCRIPTION, SITE_TITLE } from './pages.js';
+import { ECOSYSTEM_LINKS, HOME, HOME_URL, SITE, SITE_DESCRIPTION, SITE_TITLE } from './pages.js';
 
 const SITE_IMAGE = `${SITE}/og-image.jpg?v=f0fc7092ea`;
 const IMAGE_ALT =
@@ -143,6 +143,12 @@ function staticPage(content) {
 </style>${content}</main>`;
 }
 
+/** A footer of plain anchors: no rel, so search engines follow them. */
+const ecosystemFooter = () =>
+  `<footer>${ECOSYSTEM_LINKS.map(
+    ({ href, label }) => `<a href="${escapeXml(href)}">${escapeXml(label)}</a>`,
+  ).join(' ')}</footer>`;
+
 const homeBody = () =>
   staticPage(
     [
@@ -152,6 +158,7 @@ const homeBody = () =>
         ({ title, text }) => `<h2>${escapeXml(title)}</h2><p>${escapeXml(text)}</p>`,
       ),
       '<p><a href="/search">Search events</a></p>',
+      ecosystemFooter(),
     ].join(''),
   );
 
@@ -195,7 +202,9 @@ function pageParts(page) {
         jsonLd: eventJsonLd(card, description),
         sized: !card.coverUrl,
       })}${SEO_PRERENDER_HIDE}`,
-      body: staticPage(`<h1>${escapeXml(card.title)}</h1><p>${escapeXml(description)}</p>`),
+      body: staticPage(
+        `<h1>${escapeXml(card.title)}</h1><p>${escapeXml(description)}</p>${ecosystemFooter()}`,
+      ),
       indexable: true,
     };
   }

@@ -8,6 +8,12 @@ export const HOME_URL = `${SITE}/`;
 /** The sitemap's <lastmod> for the home page. */
 export const HOME_UPDATED = '2026-12-04';
 
+/** Followable links to the Oxy ecosystem, in the served HTML's footer and the app's (lib/config.ts). */
+export const ECOSYSTEM_LINKS = [
+  { href: 'https://mention.org/', label: 'Mention' },
+  { href: 'https://oxy.so/', label: 'Built by Oxy' },
+];
+
 export const SITE_TITLE = 'Vibbr: events and tickets near you';
 export const SITE_DESCRIPTION =
   'Discover concerts, nights out, talks and community events, get your tickets in a couple of taps and organize your own. Free and paid events, resale and door scanning, all in one app.';

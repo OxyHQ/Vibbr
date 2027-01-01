@@ -21,3 +21,9 @@ export const OXY_AUTH_REDIRECT_URI = process.env.EXPO_PUBLIC_OXY_AUTH_REDIRECT_U
 
 export const DEFAULT_LANGUAGE = 'en-US';
 export const SUPPORTED_LANGUAGES = ['en-US', 'es-ES'] as const;
+
+/** Where the footer sends people; the served home page (`worker/pages.js`) links the same two. */
+export const ECOSYSTEM_LINKS = {
+  mention: 'https://mention.org/',
+  oxy: 'https://oxy.so/',
+} as const;

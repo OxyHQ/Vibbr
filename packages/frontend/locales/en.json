@@ -231,6 +231,11 @@
     "free": "Free",
     "loadErrorHint": "Check your connection and try again."
   },
+  "footer": {
+    "ecosystem": "Oxy ecosystem",
+    "mention": "Mention",
+    "builtByOxy": "Built by Oxy"
+  },
   "rightBar": {
     "upcoming": "Coming up"
   }
